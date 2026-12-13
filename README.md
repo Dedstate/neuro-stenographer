@@ -1,72 +1,54 @@
-<p align="center">
-  <img src="docs/assets/cover.svg" alt="Нейро-стенографист. Разговор становится документом." width="100%">
-</p>
+# Neuro-Stenographer
 
-<p align="center">
-  <a href="https://github.com/Dedstate/neuro-stenographer/actions/workflows/android.yml"><img src="https://github.com/Dedstate/neuro-stenographer/actions/workflows/android.yml/badge.svg" alt="Android build"></a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B-163d36?style=flat-square&logo=android&logoColor=white" alt="Android 8.0 и выше">
-  <img src="https://img.shields.io/badge/processing-on_device-163d36?style=flat-square" alt="Обработка на устройстве">
-  <img src="https://img.shields.io/badge/output-JSON-bd5d33?style=flat-square" alt="Экспорт JSON">
-</p>
+An Android app that turns Russian-language audio recordings into speaker-labeled transcripts with timestamps. The entire speech-processing pipeline runs on the device, with model weights bundled in the APK.
 
-<p align="center">
-  <a href="#возможности">Возможности</a> ·
-  <a href="#попробовать">Попробовать</a> ·
-  <a href="docs/BUILD.md">Собрать</a> ·
-  <a href="docs/ARCHITECTURE.md">Архитектура</a> ·
-  <a href="docs/DEMO.md">Демонстрация</a>
-</p>
+Developed for the **Nuclear IT Hack** Neuro-Stenographer challenge.
 
-# Нейро-стенографист
+[Russian README](README.ru.md) · [Build guide](docs/BUILD.md) · [Architecture](docs/ARCHITECTURE.md) · [Demo](docs/DEMO.md) · [Test results](docs/TEST_RESULTS.md)
 
-Android-приложение для расшифровки русскоязычных разговоров. Выберите запись, запустите обработку и получите текст с идентификаторами говорящих и временными метками. Результат можно прочитать на телефоне и сохранить в JSON.
+[![Android build](https://github.com/Dedstate/neuro-stenographer/actions/workflows/android.yml/badge.svg)](https://github.com/Dedstate/neuro-stenographer/actions/workflows/android.yml)
 
-**Аудио обрабатывается на устройстве. Все модели входят в APK, отдельное скачивание при первом запуске не требуется.** В манифесте приложения нет разрешения на интернет.
+## Features
 
-Проект подготовлен для Nuclear IT Hack, кейс «Нейро-стенографист».
+| Feature | Implementation |
+| --- | --- |
+| Audio import | Android file picker for WAV, MP3, and M4A |
+| Speech recognition | GigaAM v2 CTC INT8 |
+| Speaker diarization | pyannote segmentation and 3D-Speaker embeddings |
+| Timestamps | Start and end times in milliseconds |
+| Readable text | Punctuation and capitalization with RUPunct_small |
+| Export | JSON conforming to the challenge schema |
+| Persistence | Last successful transcript available after restart |
 
-## Возможности
+The current app accepts recordings up to 10 minutes or 512 MiB. Microphone recording is not implemented. Compressed-format decoding depends on device support.
 
-| Функция | Как работает |
-|---|---|
-| Импорт записи | Системный выбор WAV, MP3 или M4A |
-| Распознавание | GigaAM v2 CTC INT8, русский язык |
-| Говорящие | Сегментация pyannote и голосовые эмбеддинги 3D-Speaker |
-| Таймкоды | Начало и конец каждого речевого фрагмента в миллисекундах |
-| Читаемый текст | RUPunct_small восстанавливает пунктуацию и регистр |
-| Экспорт | JSON по структуре кейса, без служебных полей |
-| Сохранение | Последний успешный результат доступен после перезапуска |
-| Управление | Статус этапа, прогресс диаризации и запрос отмены |
+## Try it
 
-Текущая версия работает с записями до **10 минут / 512 МиБ**. Запись с микрофона пока не добавлена. Сжатые форматы используют декодеры Android; поддержка зависит от устройства.
+1. Download the APK from the [latest successful Android build](https://github.com/Dedstate/neuro-stenographer/actions/workflows/android.yml), if an artifact is available, or build it from source.
+2. Install on Android 8.0 or later (ARM64 or x86_64). Allow approximately 1.5–2 GB of free storage.
+3. Enable airplane mode, import a recording, and wait for the transcript.
+4. Export the result as JSON.
 
-## Попробовать
+A [short sample recording](artifacts/test_audio/dialogue.wav) and the [demo checklist](docs/DEMO.md) are included. The app does not request the INTERNET permission.
 
-1. Скачайте APK из [артефактов последней успешной сборки](https://github.com/Dedstate/neuro-stenographer/actions/workflows/android.yml), если сборка уже выполнена. Для скачивания артефактов GitHub может потребоваться вход. Либо [соберите приложение](docs/BUILD.md).
-2. Установите APK на Android 8.0+ с ARM64 или x86_64. Для APK, моделей и временных файлов желательно иметь 1.5-2 ГБ свободного места.
-3. Включите авиарежим до первой обработки и выберите **«Импортировать аудио»**.
-4. Дождитесь стенограммы и нажмите **«Экспорт JSON»**.
+## Architecture
 
-Для первого прогона в репозитории есть [короткий диалог](artifacts/test_audio/dialogue.wav). Сценарий показа и список проверок находятся в [DEMO.md](docs/DEMO.md).
+Audio passes through diarization, speech recognition, and punctuation restoration in sequence. Diarization resources are released before recognition; ASR processes segments of up to 20 seconds to limit the size of individual inference calls.
 
-## Что внутри
+| Stage | Model | Approximate weights |
+| --- | --- | ---: |
+| ASR | GigaAM v2 CTC INT8 | 226 MiB |
+| Segmentation | pyannote segmentation 3.0 | 5.7 MiB |
+| Speaker embeddings | 3D-Speaker ERes2Net | 37.8 MiB |
+| Punctuation | RUPunct_small INT8 | 27.6 MiB |
 
-| Этап | Модель | Веса, примерно |
-|---|---|---:|
-| Речь в текст | GigaAM v2 CTC INT8 | 226 МиБ |
-| Сегментация речи | pyannote segmentation 3.0 | 5.7 МиБ |
-| Признаки голоса | 3D-Speaker ERes2Net | 37.8 МиБ |
-| Пунктуация и регистр | RUPunct_small INT8 | 27.6 МиБ |
+Sherpa-ONNX 2.0.1 handles ASR and diarization. The ONNX Runtime Java JNI bridge targets the bundled Sherpa 1.28.2 runtime. Punctuation restoration checks that the original word sequence is preserved.
 
-Модели выполняются последовательно. После диаризации освобождаются её ресурсы, затем запускается распознавание и в конце пунктуация. ASR обрабатывает фрагменты длиной до 20 секунд. Это ограничивает размер отдельного запуска, но фактический пик памяти зависит от устройства.
+See the [architecture guide](docs/ARCHITECTURE.md) and [third-party model notices](docs/THIRD_PARTY.md) for details.
 
-Sherpa-ONNX 2.0.1 обслуживает ASR и диаризацию. Java JNI-мост ONNX Runtime собран под комплектный runtime Sherpa 1.28.2. Пунктуация не переписывает стенограмму: после неё проверяется сохранность последовательности слов.
+## Output format
 
-[Подробнее об архитектуре](docs/ARCHITECTURE.md) · [Модели и лицензии](docs/THIRD_PARTY.md)
-
-## Формат результата
-
-Пример структуры, без привязки к конкретному тесту:
+Illustrative JSON:
 
 ```json
 {
@@ -81,23 +63,11 @@ Sherpa-ONNX 2.0.1 обслуживает ASR и диаризацию. Java JNI-�
 }
 ```
 
-Идентификатор относится к голосу внутри одной записи. Приложение не устанавливает личность человека и не связывает участников разных встреч. [Полный контракт JSON](docs/PROTOCOL.md).
+Speaker IDs are local to a recording. The app does not identify individuals or link speakers across meetings. See the [JSON contract](docs/PROTOCOL.md).
 
-## Проверка проекта
+## Build from source
 
-- 15 JVM-тестов: аудио, таймкоды, JSON, токенизация и JNI-callback.
-- 6 Python-тестов: проверка схемы, расчёт WER и разбор нативных символов.
-- Проверка APK: SHA-256 моделей, совместимость ELF, callback в DEX и отсутствие `INTERNET`.
-- Android smoke-тест: загрузка моделей и инференс в одном процессе на подключённом устройстве.
-- Получен пользовательский экспорт пятиминутной записи: 68 фрагментов, последнее окончание 299.967 с.
-
-В этом экспорте обнаружено **15 ID говорящих**, включая смену ID внутри монолога. Разделение спикеров остаётся основной задачей по качеству. WER, DER, скорость и пик памяти на устройстве с 4 ГБ пока не измерены. Сборочные тесты не заменяют эти измерения.
-
-[Результаты проверок](docs/TEST_RESULTS.md) · [Ограничения](docs/LIMITATIONS.md)
-
-## Сборка
-
-Нужны JDK 17/21, Python 3.11+, Android SDK 35 и `readelf` из binutils.
+Requirements: JDK 17 or 21, Python 3.11+, Android SDK 35, and `readelf` from binutils.
 
 ```bash
 python3 scripts/prepare_models.py
@@ -105,20 +75,24 @@ python3 scripts/prepare_models.py
 python3 scripts/check_apk.py android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-APK появится в `android/app/build/outputs/apk/debug/app-debug.apk`.
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Models are downloaded during development and included as app assets; model weights and native libraries are pinned by SHA-256. Open `android/` in Android Studio.
 
-Модели скачиваются на компьютере разработчика до сборки. В приложение они попадают как встроенные assets. Веса и native libraries закреплены по SHA-256; сборка без необходимых файлов завершается ошибкой.
+## Validation and limitations
 
-[Подробная установка среды для Linux/Fedora](docs/BUILD.md) · [Работа с кодом](CONTRIBUTING.md)
+The original validation includes 15 JVM tests, six Python tests, APK integrity checks, and an Android smoke-test procedure for model loading and inference. A user export of a five-minute recording contained 68 segments ending at 299.967 seconds.
 
-## Структура
+That export also contained 15 speaker IDs, including changes within a monologue. Speaker separation remains a major quality limitation. WER, DER, on-device speed, and peak memory on a 4 GB device have not yet been measured. Build checks do not replace these measurements.
 
-| Папка | Содержимое |
-|---|---|
-| [`android/`](android/) | Основное Android-приложение и тесты |
-| [`scripts/`](scripts/) | Подготовка моделей и проверка артефактов |
-| [`docs/`](docs/) | Архитектура, сборка, демонстрация, ограничения |
-| [`artifacts/`](artifacts/) | Тестовое аудио и результаты проверок |
-| [`experiments/`](experiments/) | Ранние прототипы, сохранённые при объединении веток |
+[Detailed test results](docs/TEST_RESULTS.md) · [Known limitations](docs/LIMITATIONS.md)
 
-Корневой `./gradlew` запускает основной проект из `android/`. В Android Studio открывайте папку `android/`.
+## Repository
+
+| Path | Contents |
+| --- | --- |
+| [android/](android/) | Android app and tests |
+| [scripts/](scripts/) | Model preparation and artifact checks |
+| [docs/](docs/) | Technical documentation and demo instructions |
+| [artifacts/](artifacts/) | Sample audio and validation evidence |
+| [experiments/](experiments/) | Earlier prototypes |
+
+The original Russian-language challenge materials and technical documentation remain available. See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance.
